@@ -35,15 +35,19 @@ Open http://localhost:5183 in your browser, press **Turn on camera** and follow 
 | Hands | What happens |
 | --- | --- |
 | Both fists closed | Walk forward (after 0.3 s) |
-| Both fists, right one moves sideways | Turn that way |
+| Both fists, tilt the right wrist | Turn the camera; more tilt turns faster |
+| Both fists, move the right one sideways | Steer the walk left or right without turning the camera |
+| Both fists, left thumb pointing down | Walk backward |
 | Both hands open | Stop, and start interacting |
 | Pinch thumb and index | Pick up, switch, open, enter a portal or press a button |
 | Move a pinching hand | Move the object; towards the camera pushes it away |
 | Let go of the pinch | Drop or throw |
 | Close the pinching hand to a fist | Keep holding while you walk |
-| A hand leaves the picture | You stop at once |
+| A hand leaves the picture or tracking becomes unreliable | You stop at once |
 
 Sit so the camera sees both hands, with light on them rather than behind you. **Recalibrate** is at the top right.
+
+**Diagnostics**, also at the top right, shows the camera image with both hand skeletons, recognised gestures, confidence, controller state, frame rate and tracking latency. There you can also set the camera sensitivity (0.25x to 3x) and the tilt dead zone (1° to 12°), by pinch or mouse. Both are remembered.
 
 ## Places
 
@@ -62,10 +66,10 @@ src/
   physics/ audio/ ui/ core/ dev/
 ```
 
-- **Gestures** (`src/tracking/gestures.ts`) are pure logic with no browser dependency. All thresholds and delays sit in `TUNING`.
+- **Gestures** (`src/tracking/gestures.ts`) are pure logic with no browser dependency. Poses are decided from normalised distances and finger joint angles together, with hysteresis and activation delays. All thresholds sit in `TUNING`.
 - **Light** is ray-traced offline into vertices, so the app draws one live sun shadow map, and only redraws it when something moves.
 - **Files**: Meshopt-compressed GLB and KTX2 textures.
-- **Resolution** adapts to keep the frame rate up, also when hand tracking is slow.
+- **Resolution** adapts to keep the frame rate up.
 
 ### Changing a place
 
@@ -81,13 +85,13 @@ await (await import('/src/dev/previews.ts')).shoot()
 
 ## Testing
 
-`npm test` covers gestures, smoothing and calibration. With the dev server running, these address flags help:
+`npm test` covers gestures, movement controls, smoothing and calibration, partly on landmarks MediaPipe returned for real photos. With the dev server running, these address flags help:
 
-- `?world=zen` starts in that place, `?stats` shows frame rate and tracking time.
-- `?sim` replaces the camera with simulated hands: mouse aims, hold to pinch, `W` closes both fists, `L` loses tracking. Development only.
+- `?world=zen` starts in that place, `?stats` shows frame rate and tracking time, `?debug` opens the diagnostics.
+- `?sim` replaces the camera with simulated hands: mouse aims, hold to pinch, `W` closes both fists, with it `Q`/`E` tilt the right wrist and `S` points the left thumb down, `L` loses tracking. Development only.
 - `?bg` keeps running when the window is covered.
 
-`tests/e2e-*.js` are run from the browser console, for example `(await import('/tests/e2e-walk.js')).default` on `?sim&bg&world=spa`. `e2e-camera.js` feeds real hand photos through the full camera path.
+`tests/e2e-*.js` are run from the browser console, for example `(await import('/tests/e2e-walk.js')).default` on `?sim&bg&world=spa`. `e2e-motion.js` checks every movement control, and `e2e-camera.js` feeds real hand photos through the full camera path.
 
 ## Third-party material
 

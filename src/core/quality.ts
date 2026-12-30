@@ -2,8 +2,6 @@ import type { WebGLRenderer } from 'three';
 
 const STEPS = [0.55, 0.65, 0.75, 0.85, 1, 1.15, 1.3, 1.5];
 const SLOW = 21, FAST = 17.6;
-/** Hand tracking shares the GPU; this many ms of it weigh as much as 1 ms of frame time. */
-const TRACKING = 5.5;
 
 /** Keeps the frame rate up by adjusting render resolution, the cheapest lever on integrated GPUs. */
 export class Quality {
@@ -24,10 +22,10 @@ export class Quality {
   /** Ignore measurements around loading hitches. */
   settle() { this.sum = this.n = this.good = 0; this.before = 0; this.hold = 1; }
 
-  frame(dt: number, tracking = 0) {
+  frame(dt: number) {
     if (dt > 0.25 || document.hidden) return;
     this.sum += dt; if (++this.n < 45) return;
-    const frame = (this.sum / this.n) * 1000, ms = Math.max(frame, tracking / TRACKING); this.fps = 1000 / frame; this.sum = this.n = 0;
+    const ms = (this.sum / this.n) * 1000; this.fps = 1000 / ms; this.sum = this.n = 0;
     if (this.hold > 0) { this.hold--; return; }
     if (this.before) {
       // No gain from fewer pixels means the browser or CPU is the limit, so restore the sharper image for a while.

@@ -11,6 +11,10 @@ export class HandCamera {
   onError: (e: CameraError) => void = () => {};
   /** Rolling inference time in ms. */
   latency = 0;
+  /** Rolling time from grabbing an image to acting on it, in ms. */
+  delay = 0;
+  /** Processed camera images per second. */
+  rate = 0;
   backend: 'worker' | 'main' | 'none' = 'none';
   private worker: Worker | null = null;
   private local: HandLandmarker | null = null;
@@ -18,6 +22,7 @@ export class HandCamera {
   private busy = false;
   private lastSent = 0;
   private seen = -1;
+  private lastResult = 0;
   private loading: Promise<void> | null = null;
 
   constructor() { this.video.muted = true; this.video.playsInline = true; }
@@ -84,6 +89,11 @@ export class HandCamera {
       }
     } catch { this.busy = false; }
   }
-  private receive(t: number, hands: RawHand[], ms: number) { this.busy = false; this.latency += (ms - this.latency) * 0.1; this.onFrame({ t, hands }); }
+  private receive(t: number, hands: RawHand[], ms: number) { this.busy = false; 
+    const now = performance.now();
+    this.latency += (ms - this.latency) * 0.1; this.delay += (now - t - this.delay) * 0.1;
+    if (this.lastResult) this.rate += (1000 / Math.max(1, now - this.lastResult) - this.rate) * 0.1;
+    this.lastResult = now; this.onFrame({ t, hands, aspect: this.video.videoWidth / Math.max(1, this.video.videoHeight) });
+  }
   private receiveNone() { this.onFrame({ t: performance.now(), hands: [] }); }
 }

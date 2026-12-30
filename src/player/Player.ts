@@ -3,13 +3,20 @@ import type { Controls } from '../tracking/gestures.ts';
 import { GROUP, RAPIER } from '../physics/Physics.ts';
 import type { World } from '../world/World.ts';
 
-const RADIUS = 0.28, HALF = 0.55, EYE = 1.62, SPEED = 2.3, TURN = 1.5;
+const RADIUS = 0.28, HALF = 0.55, EYE = 1.62, SPEED = 2.3, BACK = 1.4;
+/** Fastest camera turn in rad/s and how quickly it may build up in rad/s². */
+const TURN = 2.4, TURN_ACCEL = 14;
+/** Full steering walks this far off the viewing direction. */
+const STEER = 1.05;
 
 /** First-person body: a capsule moved by Rapier's character controller. */
 export class Player {
   yaw = 0;
   /** Current ground speed in m/s. */
   speed = 0;
+  /** Smoothed ground velocity: along the view and to the right. */
+  private ahead = 0;
+  private aside = 0;
   /** Distance walked, used for footsteps and head motion. */
   travelled = 0;
   readonly position = new Vector3();
@@ -32,16 +39,21 @@ export class Player {
     this.collider = phys.createCollider(RAPIER.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(GROUP.player), this.body);
     this.ctl = phys.createCharacterController(0.02);
     this.ctl.enableAutostep(0.36, 0.12, false); this.ctl.enableSnapToGround(0.4); this.ctl.setMaxSlopeClimbAngle(0.95); this.ctl.setMinSlopeSlideAngle(1.1); this.ctl.setApplyImpulsesToDynamicBodies(true); this.ctl.setCharacterMass(60);
-    this.yaw = yaw; this.speed = this.vy = this.yawVel = 0; this.position.set(p[0], y, p[2]); this.home = this.body.translation(); this.eye = y + EYE; this.apply(0);
+    this.yaw = yaw; this.ahead = this.aside = this.speed = this.vy = this.yawVel = 0; this.position.set(p[0], y, p[2]); this.home = this.body.translation(); this.eye = y + EYE; this.apply(0);
   }
 
   /** One physics step. */
   step(dt: number, c: Controls) {
-    if (c.walking) this.speed += (SPEED * (1 - 0.25 * Math.abs(c.steer)) - this.speed) * Math.min(1, dt * 5); else this.speed = 0;
-    this.yawVel = c.walking ? this.yawVel + (-c.steer * TURN - this.yawVel) * Math.min(1, dt * 9) : 0;
+    if (c.walking) {
+      const v = c.direction > 0 ? SPEED : BACK, a = c.steer * STEER, k = Math.min(1, dt * 5);
+      this.ahead += (v * Math.cos(a) * c.direction - this.ahead) * k; this.aside += (v * Math.sin(a) - this.aside) * k;
+      const to = (-c.look * TURN - this.yawVel) * Math.min(1, dt * 14), most = TURN_ACCEL * dt;
+      this.yawVel += Math.min(most, Math.max(-most, to));
+    } else this.ahead = this.aside = this.yawVel = 0; // stopping is always immediate
+    this.speed = Math.hypot(this.ahead, this.aside);
     this.yaw += this.yawVel * dt;
     this.vy = Math.max(-20, this.vy - 9.81 * dt);
-    const d = { x: -Math.sin(this.yaw) * this.speed * dt, y: this.vy * dt, z: -Math.cos(this.yaw) * this.speed * dt };
+    const s = Math.sin(this.yaw), k = Math.cos(this.yaw), d = { x: (-s * this.ahead + k * this.aside) * dt, y: this.vy * dt, z: (-k * this.ahead - s * this.aside) * dt };
     this.ctl.computeColliderMovement(this.collider, d, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUP.player);
     const m = this.ctl.computedMovement(), t = this.body.translation();
     if (this.ctl.computedGrounded()) this.vy = -0.5;

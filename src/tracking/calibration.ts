@@ -1,6 +1,8 @@
 import type { HandMetrics } from './gestures.ts';
 
-export interface Calibration {
+import type { Side } from './types.ts';
+
+export interface Thresholds {
   /** Finger extension (0..1) below which a hand is a fist, and above which it is open. */
   fist: number;
   open: number;
@@ -8,13 +10,20 @@ export interface Calibration {
   pinchOn: number;
   pinchOff: number;
 }
+/** Shared thresholds, plus each hand's own where they were measured. */
+export interface Calibration extends Thresholds { hands?: Partial<Record<Side, Thresholds>> }
+/** One hand's metrics during calibration. */
+export type Sample = HandMetrics & { side?: Side };
 export const DEFAULT_CALIBRATION: Calibration = { fist: 0.66, open: 0.84, pinchOn: 0.3, pinchOff: 0.5 };
 const KEY = 'nexus.calibration.v1';
 
 export function loadCalibration(): Calibration | null {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Calibration | null;
-    return c && [c.fist, c.open, c.pinchOn, c.pinchOff].every(Number.isFinite) ? c : null;
+    const ok = (x?: Thresholds) => !!x && [x.fist, x.open, x.pinchOn, x.pinchOff].every(Number.isFinite);
+    if (!c || !ok(c)) return null;
+    for (const s of ['left', 'right'] as const) if (c.hands?.[s] && !ok(c.hands[s])) delete c.hands[s];
+    return c;
   } catch { return null; }
 }
 export const saveCalibration = (c: Calibration) => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* private mode: keep for this visit only */ } };
@@ -31,13 +40,13 @@ export class Calibrator {
   index = 0;
   progress = 0;
   hint = '';
-  private samples: Record<CalStep, HandMetrics[]> = { open: [], fist: [], pinch: [] };
+  private samples: Record<CalStep, Sample[]> = { open: [], fist: [], pinch: [] };
   private last = 0;
 
   get step(): CalStep | null { return CAL_STEPS[this.index] ?? null; }
 
   /** Feed the metrics of all visible hands. Returns the result once every pose is captured. */
-  update(hands: HandMetrics[], t: number): Calibration | null {
+  update(hands: Sample[], t: number): Calibration | null {
     const step = this.step;
     if (!step) return null;
     const dt = this.last ? Math.min(100, t - this.last) : 0;
@@ -56,13 +65,18 @@ export class Calibrator {
 
   /** Deliberately loose: it only has to tell the three poses apart before we know the user's hands. */
   private plausible(step: CalStep, h: HandMetrics) {
-    if (step === 'open') return h.extension > 0.78 && h.pinch > 0.42;
-    if (step === 'fist') return h.extension < 0.74 && h.indexExtension < 0.8;
+    if (step === 'open') return h.extension > 0.78 && h.pinch > 0.42 && h.straight >= 3;
+    if (step === 'fist') return h.extension < 0.74 && h.indexExtension < 0.8 && h.curled >= 3;
     return h.pinch < 0.42 && h.indexExtension > 0.5;
   }
 
   private result(): Calibration {
-    const m = (s: CalStep, k: keyof HandMetrics) => median(this.samples[s].map((x) => x[k]));
+    const hands: Calibration['hands'] = {};
+    for (const s of ['left', 'right'] as const) if (CAL_STEPS.every((k) => this.samples[k].filter((x) => x.side === s).length >= 5)) hands[s] = this.derive((x) => x.side === s);
+    return { ...this.derive(() => true), hands };
+  }
+  private derive(of: (x: Sample) => boolean): Thresholds {
+    const m = (s: CalStep, k: 'extension' | 'pinch') => median(this.samples[s].filter(of).map((x) => x[k]));
     const open = m('open', 'extension'), fist = m('fist', 'extension'), gap = Math.max(0.12, open - fist);
     const wide = m('open', 'pinch'), closed = m('pinch', 'pinch'), span = Math.max(0.2, wide - closed);
     const on = clamp(closed + span * 0.24, 0.16, 0.42);

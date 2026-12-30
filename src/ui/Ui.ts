@@ -4,6 +4,7 @@ import type { CameraError } from '../tracking/HandCamera.ts';
 import type { CalStep } from '../tracking/calibration.ts';
 import type { Controls, HandState } from '../tracking/gestures.ts';
 import type { HandCursor } from '../player/Interaction.ts';
+import { drawHands } from './skeleton.ts';
 
 const ERRORS: Record<CameraError, string> = {
   denied: 'The browser blocked the camera. Allow it from the camera icon in the address bar, then try again.',
@@ -18,7 +19,6 @@ const STEPS: Record<CalStep, [string, string]> = {
   fist: ['Now close both fists', 'This is how you walk.'],
   pinch: ['Pinch thumb and index finger', 'Both hands. This is how you pick things up.'],
 };
-const LINKS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 13, 17], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20]];
 
 export class Ui {
   onStart: () => void = () => {};
@@ -26,7 +26,8 @@ export class Ui {
   onSkipCalibration: () => void = () => {};
   onHub: () => void = () => {};
   onMute: () => boolean = () => false;
-  private root = document.querySelector<HTMLElement>('#ui')!;
+  onDebug: () => boolean = () => false;
+  readonly root = document.querySelector<HTMLElement>('#ui')!;
   private $ = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   private cursors: HTMLElement[];
   private toastTimer = 0;
@@ -37,9 +38,9 @@ export class Ui {
     this.root.innerHTML = `
       <div class="hud" hidden>
         <div class="place"></div>
-        <div class="tools"><button data-pinch class="t-hub">Hub</button><button data-pinch class="t-cal">Recalibrate</button><button data-pinch class="t-mute">Sound on</button></div>
+        <div class="tools"><button data-pinch class="t-hub">Hub</button><button data-pinch class="t-debug" aria-pressed="false">Diagnostics</button><button data-pinch class="t-cal">Recalibrate</button><button data-pinch class="t-mute">Sound on</button></div>
         <div class="status" data-mode="lost" role="status"><canvas width="264" height="198" aria-hidden="true"></canvas><div><b></b><span></span></div></div>
-        <div class="steer"><i></i></div>
+        <div class="steer"><i></i><b></b></div>
         <div class="cursor" hidden><em></em></div><div class="cursor" hidden><em></em></div>
       </div>
       <div class="toast" role="status"></div>
@@ -52,6 +53,7 @@ export class Ui {
     this.$('.t-cal').onclick = () => this.onRecalibrate();
     this.$('.t-hub').onclick = () => this.onHub();
     this.$('.t-mute').onclick = (e) => { (e.currentTarget as HTMLElement).textContent = this.onMute() ? 'Sound off' : 'Sound on'; };
+    this.$('.t-debug').onclick = () => this.debugging(this.onDebug());
     this.$('.cal .link').onclick = () => this.onSkipCalibration();
   }
 
@@ -62,6 +64,8 @@ export class Ui {
   fade(on: boolean, text = '') { const f = this.$('.fade'); f.classList.toggle('clear', !on); if (on) { f.querySelector('p')!.textContent = text; this.progress(0); } }
   progress(p: number) { this.$('.fade').style.setProperty('--p', String(p)); }
   toast(text: string, ms = 4200) { const t = this.$('.toast'); t.textContent = text; t.classList.add('on'); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => t.classList.remove('on'), ms); }
+  /** The diagnostics panel has its own camera view, so the small one makes room. */
+  debugging(on: boolean) { this.$('.t-debug').setAttribute('aria-pressed', String(on)); this.$('.hud').classList.toggle('debugging', on); }
   stats(text: string) { const s = this.$('.stats'); s.hidden = false; s.textContent = text; }
 
   calibration(step: CalStep, index: number, progress: number, hint: string) {
@@ -73,11 +77,11 @@ export class Ui {
     const s = this.$('.status'), [title, sub] = this.describe(c);
     if (s.dataset.mode !== c.mode) s.dataset.mode = c.mode;
     const b = s.querySelector('b')!, t = s.querySelector('span')!; if (b.textContent !== title) b.textContent = title; if (t.textContent !== sub) t.textContent = sub;
-    this.$('.steer').classList.toggle('on', c.walking); this.$('.steer i').style.transform = `translateX(${c.steer * 84}px)`;
+    this.$('.steer').classList.toggle('on', c.walking); this.$('.steer i').style.transform = `translateX(${c.steer * 84}px)`; this.$('.steer b').style.transform = `rotate(${c.tilt}deg)`; this.$('.steer b').classList.toggle('on', c.look !== 0);
   }
   private describe(c: Controls): [string, string] {
     if (c.mode === 'lost') return ['Hands not visible', 'Raise both hands to continue'];
-    if (c.walking) return ['Walking', 'Move your right fist to turn'];
+    if (c.walking) return c.direction > 0 ? ['Walking', 'Tilt right fist to turn, move it to steer'] : ['Walking backward', 'Lift your left thumb to go forward'];
     if (!c.left.present || !c.right.present) return [`${c.left.present ? 'Right' : 'Left'} hand not visible`, 'Movement is paused'];
     if (c.left.gripping || c.right.gripping) return ['Holding', 'Part your fingers to let go'];
     if (c.mode === 'interact') return ['Ready', 'Pinch to pick up, fists to walk'];
@@ -92,15 +96,8 @@ export class Ui {
 
   /** Mirrored camera view with the detected skeletons on top. */
   preview(video: HTMLVideoElement, hands: HandState[], now: number, big: boolean) {
+    if (!big && this.$('.hud').classList.contains('debugging')) return;
     if (now - this.lastDraw < (big ? 32 : 66)) return; this.lastDraw = now;
-    const cv = this.$<HTMLCanvasElement>(big ? '.cal canvas' : '.status canvas'), g = cv.getContext('2d')!, { width: w, height: h } = cv;
-    g.globalAlpha = 1; g.fillStyle = '#0d1518'; g.fillRect(0, 0, w, h);
-    if (video.videoWidth) { g.save(); g.globalAlpha = big ? 0.6 : 0.4; g.translate(w, 0); g.scale(-1, 1); g.drawImage(video, 0, 0, w, h); g.restore(); }
-    g.lineCap = g.lineJoin = 'round'; g.lineWidth = w / 110;
-    for (const s of hands) {
-      if (!s.present) continue; g.strokeStyle = s.gesture === 'none' ? '#f3f1ea' : '#9fe3e6'; g.beginPath();
-      for (const chain of LINKS) chain.forEach((k, i) => { const p = s.landmarks[k]; if (i) g.lineTo(p.x * w, p.y * h); else g.moveTo(p.x * w, p.y * h); });
-      g.stroke();
-    }
+    drawHands(this.$<HTMLCanvasElement>(big ? '.cal canvas' : '.status canvas'), video, hands, big ? 0.6 : 0.4);
   }
 }

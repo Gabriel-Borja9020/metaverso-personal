@@ -9,6 +9,8 @@ import { Player } from './player/Player.ts';
 import { Calibrator, DEFAULT_CALIBRATION, loadCalibration, saveCalibration, type Calibration } from './tracking/calibration.ts';
 import { GestureEngine } from './tracking/gestures.ts';
 import { HandCamera } from './tracking/HandCamera.ts';
+import { loadSettings } from './tracking/settings.ts';
+import { MotionDebugger } from './ui/MotionDebugger.ts';
 import { Ui } from './ui/Ui.ts';
 import { MaterialLibrary } from './world/materials.ts';
 import { World } from './world/World.ts';
@@ -22,9 +24,10 @@ renderer.info.autoReset = false;
 const camera = new PerspectiveCamera(68, 1, 0.07, 420);
 
 const ui = new Ui(), quality = new Quality(renderer), materials = new MaterialLibrary(renderer), audio = new Ambience();
-const engine = new GestureEngine(loadCalibration() ?? { ...DEFAULT_CALIBRATION }), cam = new HandCamera();
+const engine = new GestureEngine(loadCalibration() ?? { ...DEFAULT_CALIBRATION }, loadSettings()), cam = new HandCamera();
 const player = new Player(camera), interaction = new Interaction(camera), hands = new HandsView();
 const controls = engine.controls;
+const motion = new MotionDebugger(ui.root.querySelector('.hud')!, engine, cam, quality);
 
 let world: World | null = null, screen: 'welcome' | 'calibrate' | 'play' = 'welcome', travelling = false, calibrator: Calibrator | null = null, introduced = false;
 
@@ -52,7 +55,7 @@ async function travel(id: WorldId) {
   travelling = false;
 }
 function hint(id: WorldId) {
-  if (!introduced) { introduced = true; ui.toast('Close both fists to walk. Open both hands to stop.', 6500); } else if (id === 'hub') ui.toast('Walk into a portal, or pinch it from afar.');
+  if (!introduced) { introduced = true; ui.toast('Close both fists to walk and tilt the right one to turn. Open both hands to stop.', 8000); } else if (id === 'hub') ui.toast('Walk into a portal, or pinch it from afar.');
 }
 
 function startCalibration() { calibrator = new Calibrator(); show('calibrate'); }
@@ -67,12 +70,14 @@ ui.onStart = async () => {
 ui.onRecalibrate = startCalibration;
 ui.onSkipCalibration = () => finishCalibration(engine.calibration);
 ui.onHub = () => void travel('hub');
+ui.onDebug = () => motion.toggle();
+if (params.has('debug')) ui.debugging(motion.toggle(true));
 ui.onMute = () => audio.toggleMute();
 cam.onError = (e) => { engine.lose(); ui.error(e); show('welcome'); };
 cam.onFrame = (f) => {
   engine.frame(f, performance.now());
   if (!calibrator) return;
-  const c = calibrator.update([controls.left, controls.right].filter((h) => h.present).map((h) => h.metrics), f.t);
+  const c = calibrator.update([controls.left, controls.right].filter((h) => h.present).map((h) => ({ ...h.metrics, side: h.side })), f.t);
   if (c) finishCalibration(c); else if (calibrator.step) ui.calibration(calibrator.step, calibrator.index, calibrator.progress, calibrator.hint);
 };
 interaction.onTravel = (p) => void travel(p.def.to);
@@ -86,7 +91,7 @@ const nextFrame = import.meta.env.DEV && params.has('bg') ? (f: (t: number) => v
 let last = performance.now(), foot = 0, statAt = 0;
 function frame(now: number) {
   nextFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000); quality.frame((now - last) / 1000, cam.latency); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); quality.frame((now - last) / 1000); last = now;
   engine.tick(performance.now());
   const live = screen === 'play' && !travelling, w = world;
   if (screen === 'calibrate') ui.preview(cam.video, [controls.left, controls.right], now, true);
@@ -101,7 +106,7 @@ function frame(now: number) {
   renderer.info.reset(); renderer.render(w.scene, camera);
   if (screen === 'play') {
     hands.update(controls, camera, dt); hands.render(renderer, camera);
-    ui.status(controls); ui.cursor(0, interaction.cursors.left); ui.cursor(1, interaction.cursors.right); ui.aim(interaction.cursors.right.ui ?? interaction.cursors.left.ui); ui.preview(cam.video, [controls.left, controls.right], now, false);
+    ui.status(controls); ui.cursor(0, interaction.cursors.left); ui.cursor(1, interaction.cursors.right); ui.aim(interaction.cursors.right.ui ?? interaction.cursors.left.ui); ui.preview(cam.video, [controls.left, controls.right], now, false); motion.update(now);
   }
   if (params.has('stats') && now - statAt > 500) { statAt = now; const i = renderer.info; ui.stats(`${quality.fps.toFixed(0)} fps at ${quality.scale}x\n${i.render.calls} draws, ${(i.render.triangles / 1000).toFixed(0)}k triangles\ntracking ${cam.latency.toFixed(0)} ms (${cam.backend})`); }
 }
