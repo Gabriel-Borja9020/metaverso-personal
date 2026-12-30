@@ -1,0 +1,25 @@
+# Dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Logs and temporary files
+*.log
+*.tmp
+nohup.out
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,20 @@
+<!doctype html><title>Tracking benchmark</title><pre id="o">running</pre>
+<script type="module">
+const base = location.origin + '/', o = document.querySelector('#o'), out = [];
+const code = `self.import=u=>import(u);
+onmessage=async e=>{ const {base,delegate,imgs,asData,conf}=e.data; try{ const {FilesetResolver,HandLandmarker}=await import(base+'node_modules/@mediapipe/tasks-vision/vision_bundle.mjs'); const f=await FilesetResolver.forVisionTasks(base+'wasm',true);
+ const c=new OffscreenCanvas(480,360), o={baseOptions:{modelAssetPath:base+'models/hand_landmarker.task',delegate},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:conf,minHandPresenceConfidence:conf,minTrackingConfidence:conf}; if(delegate==='GPU') o.canvas=new OffscreenCanvas(480,360);
+ const d=await HandLandmarker.createFromOptions(f,o), x=c.getContext('2d',{willReadFrequently:true});
+ const ts=[]; let n=0; const per=[],sc=[]; for(let i=0;i<60;i++){const b=imgs[Math.floor(i/10)%imgs.length], t=performance.now(); let s=b; if(asData){x.drawImage(b,0,0); s=x.getImageData(0,0,480,360)} const r=d.detectForVideo(s,i*33+1); n+=r.landmarks.length; sc.push(r.handedness.map(h=>h[0].score.toFixed(2)).join('/')); per.push(r.landmarks.length); ts.push(performance.now()-t); await new Promise(r=>setTimeout(r,4));}
+ ts.splice(0,10); ts.sort((a,b)=>a-b); postMessage({delegate,conf,median:+ts[25].toFixed(1),p90:+ts[45].toFixed(1),hands:n,per:per.join(''),sc:sc.filter((_,i)=>i%10==9)}); }catch(err){postMessage({delegate,conf,err:String(err)})} }`;
+await import('/tests/fake-camera.js');
+const s = await navigator.mediaDevices.getUserMedia(), v = document.createElement('video'); v.muted = true; v.srcObject = s; await v.play();
+const shot = async (p) => { fakeCam.left = fakeCam.right = p; await new Promise((r) => setTimeout(r, 2500)); return createImageBitmap(v, { resizeWidth: 480, resizeHeight: 360 }); };
+const pic = async (n, sx, sw) => { const i = new Image(); i.src = '/tests/fixtures/' + n + '.jpg'; await i.decode(); const c = new OffscreenCanvas(480, 360), g = c.getContext('2d'); g.fillStyle = '#8d8a84'; g.fillRect(0, 0, 480, 360); const w = sw ?? i.width, h = i.height, k = 210 / Math.max(w, h); for (const f of [1, -1]) { g.save(); g.translate(240 + f * 118, 70); g.scale(f, 1); g.drawImage(i, sx ?? 0, 0, w, h, -w * k / 2, 0, w * k, h * k); g.restore(); } return createImageBitmap(c); };
+const imgs = [await pic('right_hands', 372, 300), await pic('fist'), await pic('victory'), await pic('pointing_up'), await pic('thumb_up'), await pic('right_hands', 372, 300)];
+for (const [delegate, conf] of [['GPU', 0.5], ['GPU', 0.3], ['CPU', 0.5]]) {
+  const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
+  out.push(await new Promise((r) => { w.onmessage = (e) => r(e.data); w.onerror = (e) => r({ delegate, err: e.message }); setTimeout(() => r({ delegate, err: 'timeout' }), 14000); w.postMessage({ base, delegate, imgs, conf }); })); w.terminate(); o.textContent = JSON.stringify(out, null, 1);
+}
+document.title = 'done';
+</script>

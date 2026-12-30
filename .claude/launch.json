@@ -1,0 +1,4 @@
+{ "version": "0.0.1", "configurations": [
+  { "name": "nexus", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5183 },
+  { "name": "nexus-build", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--host", "127.0.0.1", "--port", "5184", "--strictPort"], "port": 5184 }
+] }

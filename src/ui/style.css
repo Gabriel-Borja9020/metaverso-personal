@@ -1,0 +1,68 @@
+:root {
+  --ink: #f3f1ea; --dim: rgb(243 241 234 / 0.66); --line: rgb(243 241 234 / 0.2);
+  --panel: rgb(16 24 28 / 0.62); --aqua: #9fe3e6; --coral: #ff9d7a;
+  font-family: 'Figtree Variable', system-ui, sans-serif; color: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b1114; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; font-size: 16px; line-height: 1.5; }
+#ui button { pointer-events: auto; font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+
+.fade { position: absolute; inset: 0; background: #0b1114; opacity: 1; transition: opacity 0.6s ease; display: grid; place-items: center; }
+.fade.clear { opacity: 0; }
+.fade p { font-size: 22px; font-weight: 500; }
+.fade i { display: block; width: 200px; height: 2px; margin-top: 16px; background: var(--line); overflow: hidden; }
+.fade i::after { content: ''; display: block; height: 100%; background: var(--aqua); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform 0.3s; }
+
+/* Welcome */
+.welcome { position: absolute; inset: 0; pointer-events: auto; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(28px, 6vw, 88px); background: linear-gradient(to top right, rgb(8 16 20 / 0.86), rgb(8 16 20 / 0.32) 55%, transparent); }
+.welcome h1 { font-size: clamp(56px, 10vw, 148px); font-weight: 300; letter-spacing: -0.045em; line-height: 0.92; margin-left: -0.05em; }
+.welcome .lead { max-width: 34ch; margin: 22px 0 30px; font-size: clamp(18px, 1.6vw, 23px); line-height: 1.42; }
+.welcome .note { margin-top: 18px; color: var(--dim); font-size: 14px; max-width: 52ch; }
+.primary { align-self: flex-start; border: 0; border-radius: 999px; padding: 15px 30px; background: var(--ink); color: #10191c !important; font-weight: 600 !important; font-size: 17px !important; transition: background 0.2s; }
+.primary:hover { background: var(--aqua); }
+.primary:disabled { opacity: 0.55; cursor: progress; }
+button:focus-visible { outline: 2px solid var(--aqua); outline-offset: 3px; }
+.error { max-width: 52ch; margin: 0 0 20px; padding-left: 14px; border-left: 2px solid var(--coral); }
+
+/* Calibration */
+.cal { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(8 16 20 / 0.6); }
+.cal > div { width: min(560px, 88vw); }
+.cal canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 18px; background: #0d1518; display: block; }
+.cal h2 { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; margin-top: 22px; }
+.cal .row { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; }
+.cal p { color: var(--dim); min-height: 1.5em; }
+.cal .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 18px; overflow: hidden; }
+.cal .bar i { display: block; height: 100%; background: var(--aqua); transform-origin: left; transform: scaleX(0); }
+.cal .steps { color: var(--dim); font-variant-numeric: tabular-nums; }
+.link { background: none; border: 0; padding: 6px 0; margin-top: 10px; color: var(--dim) !important; text-decoration: underline; text-underline-offset: 4px; font-size: 14px !important; }
+
+/* In-world interface */
+.hud { position: absolute; inset: 0; }
+.status { position: absolute; left: 22px; bottom: 22px; display: flex; align-items: center; gap: 14px; padding: 8px 20px 8px 8px; border-radius: 18px; background: rgb(10 20 24 / 0.5); }
+.status canvas { width: 132px; height: 99px; border-radius: 12px; background: var(--panel); }
+.status b { display: block; font-weight: 600; font-size: 17px; }
+.status span { font-size: 14px; color: var(--dim); }
+.status div, .place { text-shadow: 0 1px 10px rgb(0 0 0 / 0.65); }
+.status[data-mode='lost'] b { color: var(--coral); }
+.status[data-mode='walk'] b { color: var(--aqua); }
+.place { position: absolute; top: 24px; left: 26px; font-size: 19px; font-weight: 500; }
+.tools { position: absolute; right: 22px; top: 22px; display: flex; gap: 10px; }
+.tools button { min-width: 92px; padding: 13px 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 15px; font-weight: 500; transition: background 0.15s, color 0.15s; }
+.tools button.aim, .tools button:hover { background: var(--ink); color: #10191c; }
+.steer { position: absolute; left: 50%; bottom: 30px; width: 180px; height: 3px; margin-left: -90px; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity 0.25s; }
+.steer.on { opacity: 1; }
+.steer i { position: absolute; left: 50%; top: -4px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: var(--aqua); }
+.cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); will-change: transform; }
+.cursor::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--aqua); opacity: 0; transform: scale(0.4); transition: 0.12s; }
+.cursor.hot { border-color: var(--aqua); }
+.cursor.hot::after { opacity: 0.5; }
+.cursor.grip::after { opacity: 0.95; transform: scale(0.75); }
+.cursor em { position: absolute; left: 38px; top: 2px; white-space: nowrap; font-style: normal; font-weight: 500; font-size: 15px; text-shadow: 0 1px 8px rgb(0 0 0 / 0.8); }
+.toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); padding: 12px 22px; border-radius: 14px; background: var(--panel); font-size: 17px; text-align: center; max-width: 80vw; transition: opacity 0.4s; opacity: 0; }
+.toast.on { opacity: 1; }
+.stats { position: absolute; right: 24px; bottom: 20px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; white-space: pre; text-shadow: 0 1px 6px #000; }
+@media (max-width: 720px) { .status canvas { width: 96px; height: 72px; } .tools button { min-width: 0; padding: 11px 14px; } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
